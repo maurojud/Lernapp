@@ -70,24 +70,21 @@ export function settings(state, installed) {
     <label class="setting">Dunkelmodus<input type="checkbox" role="switch" data-setting="dark" ${state.settings.theme==='dark'?'checked':''}></label>
     <label class="setting">Animationen reduzieren<input type="checkbox" role="switch" data-setting="reduceMotion" ${state.settings.reduceMotion?'checked':''}></label>
     <div class="options">
-      <button type="button" class="pick" data-action="source">${icon('database')}<span>Aus Supabase importieren<small>Karteikarten einlesen</small></span></button>
+      <button type="button" class="pick" data-action="source">${icon('database')}<span>Supabase verbinden<small>Automatische Synchronisierung</small></span></button>
       <button type="button" class="pick" data-action="how">${icon('repeat')}<span>Wiederholungen<small>So werden Karten eingeplant</small></span></button>
       <button type="button" class="pick" data-action="demo">${icon('learn')}<span>Testlauf<small>Selbstkontrolle ausprobieren</small></span></button>
       ${installed?'':`<button type="button" class="pick" data-action="install">${icon('phone')}<span>App installieren<small>Zum Startbildschirm hinzufügen</small></span></button>`}
     </div>
-    <p class="small">Vorlesungen, Karten und Lernstand bleiben lokal in diesem Browser. Wenn du die Websitedaten löschst, gehen sie verloren.</p>`);
+    <p class="small">Karten und Lernstand werden bei aktiver Verbindung automatisch synchronisiert.</p>`);
 }
 
 export function sourceForm(state) {
-  dialog('Aus Supabase importieren',`<p>Der Import liest Karten aus der Tabelle <code>cards</code>. Der Lernstand bleibt auf diesem Gerät.</p>
-    <details><summary>Spalten und Vorlesungs-IDs</summary>
-      <p>Benötigt werden <code>id</code> (eindeutig), <code>course_id</code>, <code>chapter</code> (darf leer sein), <code>kind</code>, <code>question</code> und <code>answer</code>.</p>
-      <p>Für <code>kind</code> wählst du Grundidee, Formel oder Vorgehen.</p>
-      <p>Im mitgelieferten SQL-Schema gibt <code>is_public = true</code> die Karte zum öffentlichen Lesen frei. Lasse private Karten auf <code>false</code>.</p>
-      ${state.semesters.map(s=>`<strong>${s.number}. Semester</strong>${s.courses.map(c=>`<div class="mapping"><span>${esc(c.name)}</span><code>${esc(c.id)}</code></div>`).join('')}`).join('')}
-    </details>
-    <label>Projekt-URL<input type="url" inputmode="url" autocomplete="off" name="project" placeholder="https://….supabase.co" required></label>
-    <label>Publishable Key<input type="password" name="key" spellcheck="false" placeholder="sb_publishable_…" autocomplete="off" required></label>
-    <p class="small">Nur Karten mit Leserechten für die Rolle <code>anon</code> sind erreichbar. Der Schlüssel wird nicht gespeichert. Bei gleicher ID wird die lokale Karte aktualisiert. Andere Karten bleiben erhalten.</p>
-    ${formAction('Importieren')}`,'import','large');
+  dialog('Supabase verbinden',`<p>Einmal anmelden. Karten und Bewertungen werden automatisch synchronisiert.</p>
+    <p class="small">${esc(state.cloudStatus || 'Noch nicht verbunden')}</p>
+    <label>Projekt-URL<input type="url" name="project" value="${esc(state.cloud?.project||'')}" placeholder="https://….supabase.co" required></label>
+    <label>Publishable Key<input name="key" value="${esc(state.cloud?.key||'')}" placeholder="sb_publishable_…" required></label>
+    <label>E-Mail<input type="email" name="email" value="${esc(state.cloud?.session?.user?.email||'')}" required></label>
+    <label>Passwort<input type="password" name="password" autocomplete="current-password" required></label>
+    <p class="small">Passwort wird nicht gespeichert. Verwende auf allen Geräten dasselbe Konto.</p>
+    ${formAction('Verbinden')}`,'import','large');
 }

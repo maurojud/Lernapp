@@ -1,3 +1,4 @@
+import {login,synchronize} from './cloud.js';
 import {activeSemester, createSemester, saveCourse, validateCard, selectedCards, makeQueue, makeSession, rate, grades} from './core.js';
 import {readState, saveState} from './storage.js';
 import {readFromSupabase, mergeCards} from './source.js';
@@ -11,6 +12,14 @@ const tools=document.getElementById('tools');
 const toast=document.getElementById('toast');
 let state = await readState();
 let session, activeCard, filter={}, page='', course, toastTimer, installPrompt;
+let syncing=false;
+async function syncCloud(){
+ if(!state.cloud||syncing||!navigator.onLine)return;
+ syncing=true;
+ try{await synchronize(state);state.cloudStatus='Synchronisiert';saveState(state);if(page!=='runde'&&!sheet.open){if(page==='vorlesung'){course=activeSemester(state).courses.find(c=>c.id===course?.id);if(!course){go('');return;}}render();}}
+ catch(e){state.cloudStatus=e.message;saveState(state);tell('Synchronisierung ausstehend – lokal gespeichert.');}
+ finally{syncing=false;}
+}
 const emptyFilters = () => ({course:course?.id || '',kind:'',chapter:''});
 function tell(text) {
   toast.textContent=text;
@@ -135,7 +144,7 @@ function showInstall() {
   dialog('App installieren',`<p>Öffne Lernapp im Browser auf deinem Handy.</p>
     <p><b>iPhone</b><br>Öffne in Safari das Teilen-Menü und wähle „Zu Home-Bildschirm hinzufügen“. Aktiviere „Als Web-App öffnen“ und tippe auf „Hinzufügen“.</p>
     <p><b>Android</b><br>Öffne in Chrome das Dreipunkt-Menü und wähle „Installieren und Verknüpfung erstellen“ oder „Zum Startbildschirm hinzufügen“. Bestätige mit „Installieren“.</p>
-    <p class="small">Die verfügbaren Optionen hängen von deinem Browser ab. Dein Lernstand ist gerätegebunden.</p>`);
+    <p class="small">Die verfügbaren Optionen hängen von deinem Browser ab. Bei verbundener Datenbank wird dein Lernstand synchronisiert.</p>`);
 }
 const actions={
   theme:setTheme, settings:showSettings, close:()=>sheet.close(),
@@ -181,7 +190,7 @@ const actions={
   },
   rate:el=>{
     if(!session || !rate(state,session,el.dataset.grade)) return;
-    if(!session.demo) saveState(state);
+    if(!session.demo) {saveState(state);syncCloud();}
     render();window.scrollTo(0,0);
     main.focus({preventScroll:true});
   }
@@ -194,7 +203,10 @@ function setLayout(layout) {
 }
 document.addEventListener('click',event=>{
   const el=event.target.closest('[data-action]');
-  if (el && !el.disabled) actions[el.dataset.action]?.(el);
+  if (el && !el.disabled) {
+    if(state.cloud && ['new-card','edit-card','remove-card','confirm-card','new-course','edit-course','remove-course','confirm-course','new-semester','remove-semester','confirm-semester'].includes(el.dataset.action)){tell('Lerninhalte bitte im Supabase Table Editor verwalten.');return;}
+    actions[el.dataset.action]?.(el);
+  }
   else if(event.target===sheet) {
     const r=sheet.getBoundingClientRect();
     if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom) sheet.close();
@@ -247,13 +259,11 @@ sheet.addEventListener('submit',async event=>{
         saveAndShow('Karte gespeichert',changeCourse?'vorlesung/'+next.course:null);break;
       }
       case 'import': {
-        const submit=form.querySelector('[type=submit]');
-        submit.disabled=true;submit.textContent='Wird geladen …';
-        const cards=await readFromSupabase(data.project,data.key,state.semesters.flatMap(s=>s.courses));
-        if(!sheet.open || !form.isConnected) return;
-        if(!cards.length) throw new Error('Die Tabelle ist erreichbar, enthält aber keine lesbaren Karten. Prüfe, ob eine Karte freigegeben ist.');
-        state.cards=mergeCards(state.cards,cards);
-        filter=emptyFilters();saveAndShow(count(cards.length)+' importiert');break;
+        if(syncing) throw new Error('Synchronisierung läuft. Bitte kurz warten.');
+        if(state.cloud && state.cloud.session.user.email!==data.email.trim()) throw new Error('Dieses Gerät ist bereits mit einem anderen Konto verbunden.');
+        const c=await login(data.project,data.key,data.email.trim(),data.password);
+        if(state.cloud && (state.cloud.project!==c.project||state.cloud.session.user.id!==c.session.user.id)) throw new Error('Kontowechsel wird nicht unterstützt.');
+        state.cloud=c;saveState(state);sheet.close();await syncCloud();tell(state.cloudStatus);break;
       }
     }
   }catch(err){
@@ -261,7 +271,7 @@ sheet.addEventListener('submit',async event=>{
     error.scrollIntoView({block:'nearest'});
     if(form.dataset.mode==='import'){
       const submit=form.querySelector('[type=submit]');
-      submit.disabled=false;submit.textContent='Importieren';
+      submit.disabled=false;submit.textContent='Verbinden';
     }
   }
 });
@@ -291,7 +301,10 @@ function refreshDue(){
 }
 document.addEventListener('visibilitychange',refreshDue);
 setInterval(refreshDue,30000);
-appearance();router();
+appearance();router();syncCloud();
+window.addEventListener("online",syncCloud);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncCloud();});
+setInterval(syncCloud,60000);
 if('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(()=>{ /* The app also works without offline support. */ });
 }

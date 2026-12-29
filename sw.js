@@ -2,9 +2,9 @@
 // Keep the list explicit: no credentials, OAuth paths or database traffic are cached.
 const scopePath = new URL(self.registration.scope).pathname;
 const prefix = 'lernapp-shell-' + encodeURIComponent(scopePath) + '-';
-const release = prefix + '04';
-const files = ['./','math.js','styles.css','app.webmanifest','app.js','core.js','source.js','storage.js','views.js','ui.js','forms.js',
-  'assets/icon.svg','assets/icon-192.png','assets/icon-512.png','assets/icon-180.png','assets/dm-400.ttf','assets/dm-700.ttf',
+const release = prefix + '05';
+const files = ['./','math.js','styles.css','app.webmanifest','app.js','core.js','source.js','cloud.js','storage.js','views.js','ui.js','forms.js',
+  'assets/icon.svg','assets/icon-192.png','assets/icon-512.png','assets/icon-180.png',
   'assets/surface.svg','assets/mechanik.svg','assets/physik.svg','assets/funktion.svg','assets/mikro.svg'];
 const urls = new Set(files.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{

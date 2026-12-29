@@ -110,7 +110,7 @@ export function rate(state, session, grade, at=Date.now()) {
   session.results.push({id: card.id, grade});
   if (session.demo) return true;
   state.progress[card.id] = schedule(state.progress[card.id], grade, at);
-  state.history.push({course:card.course, grade, at});
+  state.history.push({id:globalThis.crypto?.randomUUID?.() || String(at)+Math.random(), card:card.id, record:{...state.progress[card.id]}, course:card.course, grade, at});
   // One additional attempt at most, and only if two different questions can intervene.
   if (grade === 'Falsch' && session.queue.length >= 2 && !session.retried.has(card.id)) {
     session.queue.splice(2,0,card);

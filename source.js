@@ -2,7 +2,7 @@
 import {validateCard} from './core.js';
 const fields = 'id,course_id,chapter,kind,question,answer';
 
-export async function readFromSupabase(project, publishableKey, courses, request=fetch) {
+export async function readFromSupabase(project, publishableKey, courses, request=fetch, token=null) {
   const url = project.trim().replace(/\/$/,'');
   const key = publishableKey.trim();
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) throw new Error('Prüfe die Projekt-URL mit der Endung .supabase.co.');
@@ -15,7 +15,7 @@ export async function readFromSupabase(project, publishableKey, courses, request
     let result;
     try {
       result = await request(url+'/rest/v1/cards?select='+fields+'&order=id.asc&limit='+limit+'&offset='+offset, {
-        headers:{apikey:key, Accept:'application/json'}, credentials:'omit', referrerPolicy:'no-referrer',
+        headers:{apikey:key, Accept:'application/json', ...(token?{Authorization:'Bearer '+token}:{})}, credentials:'omit', referrerPolicy:'no-referrer',
         redirect:'error', cache:'no-store', signal:AbortSignal.timeout(15000)
       });
     } catch { throw new Error('Supabase ist nicht erreichbar. Prüfe die Verbindung und die Projekt-URL.'); }
