@@ -13,7 +13,22 @@
   <link rel="stylesheet" href="styles.css">
   <title>Lernapp</title>
 </head>
-<body>
+<body class="locked">
+  <section id="login">
+    <div class="auth-box panel">
+      <div class="login-art"><img src="assets/surface.svg" alt=""></div>
+      <div class="login-content">
+        <h1>Lernapp</h1><p>Melde dich mit deinem Lernkonto an.</p>
+        <form id="sign-in" method="post">
+          <label>E-Mail<input name="email" autocomplete="username" type="email" inputmode="email" autocapitalize="none" required placeholder="name@beispiel.ch"></label>
+          <label>Passwort<input name="password" type="password" autocomplete="current-password" required placeholder="Passwort"></label>
+          <button type="submit" class="btn primary" id="sign-button" disabled>Anmelden</button>
+          <div class="error" id="login-error" role="alert"></div>
+        </form>
+        <noscript>Aktiviere JavaScript, um dich anzumelden.</noscript>
+      </div>
+    </div>
+  </section>
   <a href="#main" class="skip">Zum Inhalt</a>
   <header class="site-header"><div class="wrap header-inner">
     <a class="brand" href="#/" aria-label="Lernapp, Übersicht">Lernapp</a>
@@ -21,11 +36,12 @@
     <div class="actions" id="tools"></div>
   </div></header>
   <div id="storage-alert" class="wrap warning" role="alert" hidden></div>
+  <div id="connection-alert" class="wrap warning" role="status" hidden></div>
   <main id="main" class="wrap" tabindex="-1">
     <noscript>Bitte aktiviere JavaScript, um Lernapp zu verwenden.</noscript>
   </main>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="start.js"></script>
 </body>
 </html>

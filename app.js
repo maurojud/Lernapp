@@ -1,24 +1,75 @@
-import {login,synchronize} from './cloud.js';
-import {activeSemester, createSemester, saveCourse, validateCard, selectedCards, makeQueue, makeSession, rate, grades} from './core.js';
-import {readState, saveState} from './storage.js';
-import {readFromSupabase, mergeCards} from './source.js';
+import {synchronize} from './cloud.js';
+import {activeSemester, selectedCards, makeQueue, makeSession, rate, grades} from './core.js';
+import {readState, saveState, clearProfile} from './storage.js';
 import {icon, btn, tool, count, esc} from './ui.js';
 import {home, courseView, learning, stats, rules, roundView} from './views.js';
-import {dialog, sheet, settings, courseForm, semesters, semesterForm, cardForm, cardDetail, sourceForm} from './forms.js';
+import {dialog, sheet, settings, semesters, cardDetail} from './forms.js';
 
 const main=document.getElementById('main');
 const nav=document.getElementById('navigation');
 const tools=document.getElementById('tools');
 const toast=document.getElementById('toast');
-let state = await readState();
+export async function launch(connection,auth) {
+let state=await readState(connection);
+state.cloud=connection;
+state.cloudStatus='Lade Lernstand …';
 let session, activeCard, filter={}, page='', course, toastTimer, installPrompt;
-let syncing=false;
+let syncing=false, queued=false, leaving=false;
+function status(message){
+  state.cloudStatus=message;
+  const label=document.querySelector('#sync-status');
+  if(label) label.textContent=message;
+  const alert=document.getElementById('connection-alert');
+  alert.hidden=!message.startsWith('Fehler') && !message.startsWith('Offline');
+  alert.textContent=alert.hidden?'':message;
+}
+function signOffScreen(){
+  sheet.close();
+  main.replaceChildren();nav.replaceChildren();tools.replaceChildren();
+  document.body.classList.add('locked');
+}
+async function logout(){
+  if(leaving)return;
+  leaving=true;
+  signOffScreen();
+  const pending=state.history.some(h=>h.id&&h.card&&!h.synced);
+  await Promise.allSettled([auth.signOut(connection),pending?Promise.resolve():clearProfile()]);
+  history.replaceState(null,"",location.pathname+location.search);
+  location.reload();
+}
 async function syncCloud(){
- if(!state.cloud||syncing||!navigator.onLine)return;
- syncing=true;
- try{await synchronize(state);state.cloudStatus='Synchronisiert';saveState(state);if(page!=='runde'&&!sheet.open){if(page==='vorlesung'){course=activeSemester(state).courses.find(c=>c.id===course?.id);if(!course){go('');return;}}render();}}
- catch(e){state.cloudStatus=e.message;saveState(state);tell('Synchronisierung ausstehend – lokal gespeichert.');}
- finally{syncing=false;}
+  if(leaving) return;
+  if(!navigator.onLine){status('Offline · Dein Lernstand wird beim nächsten Verbinden abgeglichen.');return;}
+  if(syncing){queued=true;return;}
+  syncing=true;
+  try {
+    try {await synchronize(state);}
+    catch(err) {
+      if(err.status!==401)throw err;
+      await connection.renew(connection,true);
+      await synchronize(state);
+    }
+    if(leaving)return;
+    status('Synchronisiert um '+new Date().toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'}));
+    saveState(state);
+    if(page!=='runde'&&!sheet.open){
+      if(page==='vorlesung'){
+        course=activeSemester(state).courses.find(c=>c.id===course?.id);
+        if(!course){go('');return;}
+      }
+      render();
+    }
+  }catch(err){
+    if(leaving)return;
+    if(err.expired){
+      leaving=true;signOffScreen();location.reload();return;
+    }
+    status('Fehler beim Abgleich · '+err.message);
+    saveState(state);
+  }finally{
+    syncing=false;
+    if(queued){queued=false;void syncCloud();}
+  }
 }
 const emptyFilters = () => ({course:course?.id || '',kind:'',chapter:''});
 function tell(text) {
@@ -38,6 +89,7 @@ function appearance() {
 }
 
 function router() {
+  if(leaving)return;
   sheet.close();
   let [key,id] = location.hash.replace(/^#\/?/, '').split('/');
   if(key!=='runde') session=null;
@@ -66,6 +118,7 @@ function go(path,replace=false) {
 }
 
 function render(animate=false) {
+  if(leaving)return;
   const selected=page==='vorlesung'?'':page==='runde'?'lernen':page;
   const links=[['','grid','Übersicht'],['lernen','learn','Lernen'],['statistik','chart','Statistik']];
   nav.innerHTML=links.map(([target,glyph,label])=>
@@ -85,7 +138,7 @@ function render(animate=false) {
 function noCards() {
   dialog('Noch keine Karten',`<p>${course?'Für '+esc(course.name):'Im '+state.active+'. Semester'} gibt es noch keine Karteikarten.</p>
     <p>Im Testlauf kannst du die Selbstkontrolle ausprobieren. Er zählt nicht für die Statistik.</p>
-    <div class="foot">${btn('demo','Testlauf starten','play','primary wide')}${btn('new-card','Karte erstellen','plus','secondary wide')}</div>`);
+    <div class="foot">${btn('demo','Testlauf starten','play','primary wide')}</div>`);
 }
 
 function begin(cards,demo=false) {
@@ -149,37 +202,15 @@ function showInstall() {
 const actions={
   theme:setTheme, settings:showSettings, close:()=>sheet.close(),
   grid:()=>setLayout('grid'), list:()=>setLayout('list'),
-  semesters:()=>semesters(state), 'new-semester':()=>semesterForm(state),
+  semesters:()=>semesters(state), 
   semester:el=>{state.active=Number(el.dataset.value);saveAndShow('','');},
-  'remove-semester':()=>removeDialog('Semester löschen?',`Das leere ${state.active}. Semester wird entfernt.`,'confirm-semester'),
-  'confirm-semester':()=>{
-    if (activeSemester(state).courses.length || state.semesters.length<2) return;
-    state.semesters=state.semesters.filter(s=>s.number!==state.active);
-    state.active=state.semesters.at(-1).number;
-    saveAndShow('Semester gelöscht','');
-  },
-  'new-course':()=>courseForm(state), 'edit-course':()=>courseForm(state,course),
-  'remove-course':()=>removeDialog('Vorlesung löschen?',`„${course.name}“ wird aus dem ${state.active}. Semester entfernt.`,'confirm-course'),
-  'confirm-course':()=>{
-    if(!course || selectedCards(state,{course:course.id}).length) return;
-    const semester=activeSemester(state);
-    semester.courses=semester.courses.filter(c=>c.id!==course.id);
-    state.history=state.history.filter(v=>v.course!==course.id);
-    saveAndShow('Vorlesung gelöscht','');
-  },
-  'new-card':()=>cardForm(state,filter), 'edit-card':()=>cardForm(state,filter,activeCard),
   'card-detail':el=>{
     activeCard=selectedCards(state).find(c=>c.id===el.dataset.id);
     if(activeCard) cardDetail(activeCard);
   },
-  'remove-card':()=>removeDialog('Karte löschen?','Diese Frage und ihr Wiederholungsplan werden entfernt.','confirm-card'),
-  'confirm-card':()=>{
-    state.cards=state.cards.filter(c=>c.id!==activeCard.id);
-    delete state.progress[activeCard.id];filter=emptyFilters();saveAndShow('Karte gelöscht');
-  },
   'clear-filter':()=>{filter=emptyFilters();render();},
   'start':()=>start(), 'course-start':()=>start(), free:()=>start(true),
-  source:()=>sourceForm(state), how:()=>dialog('Wiederholungen',rules()),
+  source:()=>{sheet.close();syncCloud();}, logout, how:()=>dialog('Wiederholungen',rules()),
   demo, exit:exitRound, install:showInstall,
   reveal:()=>{
     if(!session?.queue.length || session.shown) return;
@@ -204,7 +235,6 @@ function setLayout(layout) {
 document.addEventListener('click',event=>{
   const el=event.target.closest('[data-action]');
   if (el && !el.disabled) {
-    if(state.cloud && ['new-card','edit-card','remove-card','confirm-card','new-course','edit-course','remove-course','confirm-course','new-semester','remove-semester','confirm-semester'].includes(el.dataset.action)){tell('Lerninhalte bitte im Supabase Table Editor verwalten.');return;}
     actions[el.dataset.action]?.(el);
   }
   else if(event.target===sheet) {
@@ -229,50 +259,6 @@ document.addEventListener('change',event=>{
     saveState(state);
     document.documentElement.classList.toggle('reduced',state.settings.reduceMotion);
     if(page!=='runde') render();
-  }
-});
-
-sheet.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const form=event.target;
-  const data=Object.fromEntries(new FormData(form));
-  const error=form.querySelector('.error');
-  error.textContent='';
-  try {
-    switch(form.dataset.mode){
-      case 'semester':
-        createSemester(state,Number(data.number));
-        saveAndShow(data.number+'. Semester hinzugefügt','');break;
-      case 'new-course':
-      case 'edit-course': {
-        const editing=form.dataset.mode==='edit-course';
-        saveCourse(state,data.name,data.art,editing?course.id:null);
-        saveAndShow(editing?'Vorlesung gespeichert':'Vorlesung hinzugefügt',editing?null:'');
-        break;
-      }
-      case 'card': {
-        const next={id:data.id || crypto.randomUUID(), course:data.course, chapter:data.chapter.trim(), kind:data.kind, question:data.question.trim(), answer:data.answer.trim()};
-        validateCard(next,activeSemester(state).courses);
-        state.cards=mergeCards(state.cards,[next]);
-        filter=emptyFilters();
-        const changeCourse=course && next.course!==course.id;
-        saveAndShow('Karte gespeichert',changeCourse?'vorlesung/'+next.course:null);break;
-      }
-      case 'import': {
-        if(syncing) throw new Error('Synchronisierung läuft. Bitte kurz warten.');
-        if(state.cloud && state.cloud.session.user.email!==data.email.trim()) throw new Error('Dieses Gerät ist bereits mit einem anderen Konto verbunden.');
-        const c=await login(data.project,data.key,data.email.trim(),data.password);
-        if(state.cloud && (state.cloud.project!==c.project||state.cloud.session.user.id!==c.session.user.id)) throw new Error('Kontowechsel wird nicht unterstützt.');
-        state.cloud=c;saveState(state);sheet.close();await syncCloud();tell(state.cloudStatus);break;
-      }
-    }
-  }catch(err){
-    error.textContent=err.message || 'Die Eingaben konnten nicht gespeichert werden.';
-    error.scrollIntoView({block:'nearest'});
-    if(form.dataset.mode==='import'){
-      const submit=form.querySelector('[type=submit]');
-      submit.disabled=false;submit.textContent='Verbinden';
-    }
   }
 });
 
@@ -305,6 +291,7 @@ appearance();router();syncCloud();
 window.addEventListener("online",syncCloud);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncCloud();});
 setInterval(syncCloud,60000);
-if('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>{ /* The app also works without offline support. */ });
+window.addEventListener('offline',syncCloud);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
 }

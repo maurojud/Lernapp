@@ -27,7 +27,7 @@ export function home(state) {
     <div class="hero-content">
       ${semesterTitle(number)}
       ${info(overview(cards,state.progress),courses.length)}
-      ${courses.length ? primary() : btn('new-course','Vorlesung hinzufügen','plus')}
+      ${courses.length ? primary() : btn('source','Aktualisieren','repeat')}
     </div>
   </section>
   <section aria-labelledby="courses-title">
@@ -38,11 +38,11 @@ export function home(state) {
           ${tool('grid','grid','Rasteransicht',`aria-pressed="${layout==='grid'}"`)}
           ${tool('list','list','Listenansicht',`aria-pressed="${layout==='list'}"`)}
         </div>
-        ${btn('new-course','<span>Vorlesung hinzufügen</span>','plus','secondary add-course','aria-label="Vorlesung hinzufügen"')}
+        
       </div>`:''}
     </div>
     ${courses.length ? `<div class="courses ${layout}">${courses.map(c=>courseTile(c,overview(cards.filter(card=>card.course===c.id),state.progress))).join('')}</div>`:
-      empty('book','Noch keine Vorlesungen', 'Lege die erste Vorlesung für das '+number+'. Semester an.')}
+      empty('book','Noch keine Vorlesungen', 'Es gibt noch keine Vorlesungen für das '+number+'. Semester an.')}
   </section>`;
 }
 
@@ -70,17 +70,17 @@ export function courseView(state, course, filter) {
     <div class="tile-figure">${art(course.art)}</div>
     <div class="course-lead">
       <div class="course-title">${badge(course.art)}<h1>${esc(course.name)}</h1>
-      ${tool('edit-course','edit','Vorlesung bearbeiten')}</div>
+      </div>
       ${info(numbers)}
-      <div class="btn-row">${hasCards?btn('course-start','Lernrunde starten','play'):btn('new-card','Karte erstellen','plus')}
-      ${hasCards?btn('new-card','Karte erstellen','plus','secondary'):''}</div>
+      <div class="btn-row">${hasCards?btn('course-start','Lernrunde starten','play'):btn('demo','Testlauf starten','play')}
+      </div>
     </div>
   </section>
   <div class="section-head removable"><h2>Karteikarten</h2>
     ${hasCards ? filters(state,filter,true): ''}</div>
   ${hasCards ? shown.length ? `<div class="panel rows">${shown.map(c=>cardRow(c,state.progress)).join('')}</div>` :
     empty('learn','Keine passenden Karten','Wähle einen anderen Filter.',btn('clear-filter','Filter zurücksetzen','','secondary')):
-    empty('learn','Noch keine Karten','Hier sammelst du einzelne Fragen zu Grundideen, Formeln und Lösungswegen.',btn('source','Aus Supabase importieren','database','quiet'))}`;
+    empty('learn','Noch keine Karten','Neue Fragen erscheinen hier automatisch.',btn('source','Aktualisieren','repeat','quiet'))}`;
 }
 
 function filters(state,filter,fixedCourse=false){
@@ -94,9 +94,8 @@ function filters(state,filter,fixedCourse=false){
 export function learning(state,filter) {
   const total=selectedCards(state).length;
   const summary=overview(selectedCards(state,filter),state.progress);
-  const haveCourses = activeSemester(state).courses.length>0;
   return `${semesterLink(state.active)}
-    <div class="view-title"><h1>Lernen</h1>${haveCourses?btn('new-card','Karte erstellen','plus','secondary'):''}</div>
+    <div class="view-title"><h1>Lernen</h1></div>
     ${total?`<section class="panel plan">
       <div class="plan-header"><h2>Deine Lernrunde</h2>${tool('how','info','Wie funktionieren die Wiederholungen?')}</div>
       ${filters(state,filter)}
@@ -112,7 +111,7 @@ export function learning(state,filter) {
       <p class="small">Eine Runde enthält bis zu ${state.settings.roundSize} Karten. Beim freien Üben können auch Karten drankommen, die erst später fällig sind.</p>`:
       `<p>Keine Karten für diese Auswahl.</p>${btn('clear-filter','Filter zurücksetzen','','secondary')}`}
     </section>`:empty('learn','Noch keine Karten','Probiere die Selbstkontrolle im Testlauf aus. Deine Lernstatistik bleibt dabei unverändert.',
-       btn('demo','Testlauf starten','play')+(haveCourses?btn('source','Aus Supabase importieren','database','secondary'):btn('new-course','Vorlesung hinzufügen','plus','secondary')))}
+       btn('demo','Testlauf starten','play')+btn('source','Aktualisieren','repeat','secondary'))}
     <div class="section-head"><h2>Wiederholungen</h2></div>
     ${rules()}
   `;

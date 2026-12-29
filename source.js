@@ -1,4 +1,4 @@
-// Optional, explicitly requested, one-way import. No key is retained or included in any URL.
+// Karten nach Anmeldung mit der aktiven Sitzung laden.
 import {validateCard} from './core.js';
 const fields = 'id,course_id,chapter,kind,question,answer';
 
@@ -19,7 +19,7 @@ export async function readFromSupabase(project, publishableKey, courses, request
         redirect:'error', cache:'no-store', signal:AbortSignal.timeout(15000)
       });
     } catch { throw new Error('Supabase ist nicht erreichbar. Prüfe die Verbindung und die Projekt-URL.'); }
-    if (!result.ok) throw new Error('Kein Zugriff auf die Karten. Prüfe Schlüssel, Spalten und Leserechte.');
+    if (!result.ok) throw Object.assign(Error('Kein Zugriff auf die Karten. Prüfe die Leserechte.'),{status:result.status});
     const batch = await result.json();
     if (!Array.isArray(batch)) throw new Error('Unerwartete Antwort der Datenbank.');
     if (!batch.length) return [...picked.values()];

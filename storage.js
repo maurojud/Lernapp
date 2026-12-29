@@ -2,6 +2,20 @@ import {initialState} from './core.js';
 
 let db;
 let rev = 0;
+let profileKey;
+const getRow=key=>new Promise((resolve,reject)=>{
+  const req=db.transaction('profile').objectStore('profile').get(key);
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=reject;
+});
+export function clearProfile(){
+  if(!db)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('profile','readwrite');
+    tx.objectStore('profile').delete(profileKey);
+    tx.oncomplete=resolve;tx.onabort=reject;
+  });
+}
 let blocked = false;
 const warning = () => document.getElementById('storage-alert');
 function stop(message) {
@@ -9,7 +23,8 @@ function stop(message) {
   warning().hidden = false;
   warning().textContent = message;
 }
-export async function readState() {
+export async function readState(c) {
+  profileKey='user:'+c.project+':'+c.session.user.id;
   try {
     db = await new Promise((resolve, reject) => {
       // Keep the previous database on the original root deployment.
@@ -21,11 +36,15 @@ export async function readState() {
       req.onsuccess = () => resolve(req.result);
       req.onerror = reject;
     });
-    const snapshot = await new Promise((resolve,reject) => {
-      const req = db.transaction('profile').objectStore('profile').get('local');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = reject;
-    });
+    let snapshot=await getRow(profileKey);
+    const old=await getRow('local');
+    if(old?.cloud?.project===c.project && old?.cloud?.session?.user?.id===c.session.user.id){
+      const {cloud,cloudStatus,...legacy}=old;
+      if (!snapshot) snapshot={...legacy,rev:0};
+      const tx=db.transaction('profile','readwrite'),table=tx.objectStore('profile');
+      table.put(snapshot,profileKey);
+      table.delete('local');
+    }
     if (!snapshot) return initialState();
     if (snapshot.version !== 1) throw new Error('Unbekannte Datenversion.');
     rev = snapshot.rev || 0;
@@ -39,11 +58,12 @@ export async function readState() {
 export function saveState(state) {
   if (blocked) return;
   const expected = rev++;
-  const snapshot = structuredClone({...state, rev});
+  const {cloud,cloudStatus,...persist}=state;
+  const snapshot=structuredClone({...persist,rev});
   try {
     const tx = db.transaction('profile','readwrite');
     const table = tx.objectStore('profile');
-    const check = table.get('local');
+    const check = table.get(profileKey);
     tx.onabort = () => {
       if (!blocked) stop('Speichern fehlgeschlagen. Prüfe den freien Speicherplatz auf deinem Gerät.');
     };
@@ -53,7 +73,7 @@ export function saveState(state) {
         tx.abort();
         return;
       }
-      table.put(snapshot, 'local');
+      table.put(snapshot,profileKey);
     };
   } catch {
     stop('Die letzten Änderungen konnten auf diesem Gerät nicht gespeichert werden.');
