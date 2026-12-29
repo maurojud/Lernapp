@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Deine Vorlesungen, Karteikarten und Lernrunden an einem Ort.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Lernapp">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="preload" as="font" href="assets/dm-700.ttf" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <title>Lernapp</title>
+</head>
+<body>
+  <a href="#main" class="skip">Zum Inhalt</a>
+  <header class="site-header"><div class="wrap header-inner">
+    <a class="brand" href="#/" aria-label="Lernapp, Übersicht">Lernapp</a>
+    <nav id="navigation" aria-label="Hauptnavigation"></nav>
+    <div class="actions" id="tools"></div>
+  </div></header>
+  <div id="storage-alert" class="wrap warning" role="alert" hidden></div>
+  <main id="main" class="wrap" tabindex="-1">
+    <noscript>Bitte aktiviere JavaScript, um Lernapp zu verwenden.</noscript>
+  </main>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
